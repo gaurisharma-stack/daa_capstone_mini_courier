@@ -1,0 +1,4 @@
+dataset,parcels,nodes,loaded,stops,route_km,sort_ms,knapsack_ms,dijkstra_ms,tsp_ms
+sample_small,12,12,8,7,80,0.024,0.064,0.075,0.057
+sample_medium,80,60,34,27,322,0.191,1.695,2.25,0.084
+sample_large,500,300,136,103,1008,1.393,34.709,35.937,0.519

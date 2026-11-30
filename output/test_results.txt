@@ -1,0 +1,15 @@
+test_dijkstra_known_graph (test_all.TestGraph.test_dijkstra_known_graph) ... ok
+test_heap_equals_array_version (test_all.TestGraph.test_heap_equals_array_version) ... ok
+test_matches_brute_force (test_all.TestKnapsack.test_matches_brute_force) ... ok
+test_nothing_fits (test_all.TestKnapsack.test_nothing_fits) ... ok
+test_textbook_case (test_all.TestKnapsack.test_textbook_case) ... ok
+test_all_datasets (test_all.TestPipeline.test_all_datasets) ... ok
+test_nn_valid_and_near_optimal (test_all.TestRoute.test_nn_valid_and_near_optimal) ... ok
+test_matches_python_sorted (test_all.TestSorting.test_matches_python_sorted) ... ok
+test_merge_sort_is_stable (test_all.TestSorting.test_merge_sort_is_stable) ... ok
+test_parcel_order (test_all.TestSorting.test_parcel_order) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.124s
+
+OK
