@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini-Courier Planner</title>
+<style>
+  :root {
+    --bg:#f5f6f8; --card:#fff; --text:#1c2230; --muted:#6a7385; --line:#e2e5eb;
+    --accent:#2563eb; --good:#16a34a; --warn:#d97706; --route:#e11d48;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151c; --card:#1b1f29; --text:#e6e9f0; --muted:#8b93a7; --line:#2b3140;
+            --accent:#60a5fa; --good:#4ade80; --warn:#fbbf24; --route:#fb7185; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+         background:var(--bg); color:var(--text); }
+  header { padding:20px 24px 8px; }
+  h1 { margin:0; font-size:22px; }
+  header p { margin:2px 0 0; color:var(--muted); }
+  main { max-width:1200px; margin:0 auto; padding:12px 24px 40px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .card h2 { margin:0 0 10px; font-size:16px; }
+  .controls { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; }
+  label { display:flex; flex-direction:column; font-size:12px; color:var(--muted); gap:4px; }
+  select,input[type=number],button { font:inherit; padding:7px 10px; border-radius:7px;
+         border:1px solid var(--line); background:var(--card); color:var(--text); }
+  input[type=number] { width:100px; }
+  .check { flex-direction:row; align-items:center; gap:6px; font-size:14px; color:var(--text); padding-bottom:8px; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; cursor:pointer; font-weight:600; }
+  button.primary:hover { filter:brightness(1.1); }
+  .link { font-size:13px; color:var(--accent); cursor:pointer; padding-bottom:8px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .stat { background:var(--bg); border-radius:8px; padding:10px 12px; }
+  .stat b { display:block; font-size:22px; }
+  .stat span { font-size:12px; color:var(--muted); }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:900px){ .two{ grid-template-columns:1fr; } }
+  .scroll { overflow:auto; max-height:420px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th,td { padding:5px 8px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th:first-child,td:first-child,th:nth-child(2),td:nth-child(2) { text-align:left; }
+  th { position:sticky; top:0; background:var(--card); color:var(--muted); font-weight:600; }
+  tr.loaded td:first-child { box-shadow:inset 3px 0 var(--good); }
+  tr.skipped { opacity:.55; }
+  .pill { padding:1px 8px; border-radius:99px; font-size:11px; font-weight:600; }
+  .pill.y { background:color-mix(in srgb,var(--good) 20%,transparent); color:var(--good); }
+  .pill.n { background:var(--line); color:var(--muted); }
+  svg { width:100%; height:auto; display:block; }
+  .legend { font-size:12px; color:var(--muted); margin-top:6px; display:flex; gap:14px; flex-wrap:wrap; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; vertical-align:middle; }
+  .order { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0; }
+  .order span.n { background:var(--accent); color:#fff; border-radius:99px; padding:1px 10px; font-weight:600; font-size:13px; }
+  .order i { color:var(--muted); font-style:normal; }
+  .bar { display:flex; align-items:center; gap:8px; font-size:13px; margin:3px 0; }
+  .bar div.t { height:10px; background:var(--accent); border-radius:5px; min-width:2px; }
+  .err { color:#dc2626; font-weight:600; }
+  .hidden { display:none; }
+  textarea { width:100%; height:200px; font:12px monospace; background:var(--bg); color:var(--text);
+             border:1px solid var(--line); border-radius:7px; padding:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📦 Mini-Courier Planner</h1>
+  <p>Sort parcels (merge sort) → fill the van (0/1 knapsack DP) → plan the route (Dijkstra + nearest-neighbour TSP)</p>
+</header>
+<main>
+  <section class="card">
+    <div class="controls">
+      <label>Dataset
+        <select id="dataset"></select>
+      </label>
+      <label>Van capacity (kg)
+        <input type="number" id="capacity" min="1" placeholder="default">
+      </label>
+      <label class="check"><input type="checkbox" id="twoopt"> Improve with 2-opt</label>
+      <button class="primary" id="run">Plan delivery</button>
+      <span class="link" id="toggleJson">Use custom JSON…</span>
+    </div>
+    <div id="customBox" class="hidden" style="margin-top:12px">
+      <label>Custom dataset (nodes, depot, capacity, edges, parcels)
+        <textarea id="customJson" spellcheck="false"></textarea>
+      </label>
+      <label class="check"><input type="checkbox" id="useCustom"> Use this JSON instead of the selected dataset</label>
+    </div>
+    <div id="error" class="err" style="margin-top:10px"></div>
+  </section>
+
+  <div id="results" class="hidden" style="display:grid;gap:16px">
+    <section class="card"><div class="stats" id="stats"></div></section>
+
+    <section class="card">
+      <h2>Route</h2>
+      <div class="order" id="order"></div>
+      <svg id="map" viewBox="0 0 700 520"></svg>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--accent)"></span>depot</span>
+        <span><span class="dot" style="background:var(--good)"></span>delivery stop</span>
+        <span><span class="dot" style="background:var(--muted)"></span>other junction</span>
+        <span><span class="dot" style="background:var(--route)"></span>route</span>
+      </div>
+    </section>
+
+    <div class="two">
+      <section class="card">
+        <h2>Parcels (sorted by deadline, then priority)</h2>
+        <div class="scroll"><table id="parcels"></table></div>
+      </section>
+      <section class="card">
+        <h2>Runtime of each step</h2>
+        <div id="timings"></div>
+        <div id="matrixWrap" class="hidden">
+          <h2 style="margin-top:18px">Shortest-path distances (km, Dijkstra)</h2>
+          <div class="scroll"><table id="matrix"></table></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+
+async function init() {
+  const names = await (await fetch("/api/datasets")).json();
+  $("dataset").innerHTML = names.map(n => `<option>${n}</option>`).join("");
+  if (names.includes("sample_small")) $("dataset").value = "sample_small";
+  await loadDataset();
+  $("dataset").onchange = loadDataset;
+  $("run").onclick = run;
+  $("toggleJson").onclick = () => $("customBox").classList.toggle("hidden");
+  run();
+}
+
+async function loadDataset() {
+  const d = await (await fetch("/api/dataset/" + $("dataset").value)).json();
+  $("capacity").placeholder = d.capacity;
+  $("capacity").value = "";
+  $("customJson").value = JSON.stringify(d, null, 1);
+}
+
+async function run() {
+  $("error").textContent = "";
+  const body = { capacity: $("capacity").value || null, two_opt: $("twoopt").checked };
+  if ($("useCustom").checked) {
+    try { body.data = JSON.parse($("customJson").value); }
+    catch (e) { $("error").textContent = "Invalid JSON: " + e.message; return; }
+  } else body.dataset = $("dataset").value;
+
+  $("run").disabled = true; $("run").textContent = "Planning…";
+  try {
+    const res = await fetch("/api/plan", { method: "POST", body: JSON.stringify(body) });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || "Request failed");
+    render(r);
+  } catch (e) { $("error").textContent = e.message; }
+  $("run").disabled = false; $("run").textContent = "Plan delivery";
+}
+
+function render(r) {
+  $("results").classList.remove("hidden");
+  const loaded = r.ordered.filter(p => p.loaded);
+  const stat = (v, l) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`;
+  let routeTxt = r.length === null ? "unreachable" : r.length + " km";
+  let sub = r.two_opt && r.nn_length !== null ? `route length (NN was ${r.nn_length})` : "route length";
+  $("stats").innerHTML =
+    stat(`${loaded.length} / ${r.ordered.length}`, "parcels loaded") +
+    stat(`${r.weight_used} / ${r.capacity} kg`, "van capacity used") +
+    stat(r.best_value, "total value (knapsack)") +
+    stat(routeTxt, sub) +
+    stat(r.stops.length - 1, "delivery stops");
+
+  $("order").innerHTML = r.tour.map(n =>
+    `<span class="n">${n === r.depot ? "Depot " + n : n}</span>`).join("<i>→</i>");
+
+  drawMap(r);
+
+  $("parcels").innerHTML =
+    "<tr><th>ID</th><th>Dest</th><th>Kg</th><th>Prio</th><th>Due (h)</th><th>Value</th><th>Van</th></tr>" +
+    r.ordered.map(p => `<tr class="${p.loaded ? "loaded" : "skipped"}"><td>${p.id}</td><td>${p.dest}</td>
+      <td>${p.weight}</td><td>${p.priority}</td><td>${p.deadline}</td><td>${p.value}</td>
+      <td><span class="pill ${p.loaded ? "y" : "n"}">${p.loaded ? "loaded" : "left"}</span></td></tr>`).join("");
+
+  const t = r.timings_ms, max = Math.max(...Object.values(t), 1e-6);
+  $("timings").innerHTML = Object.entries(t).map(([k, v]) =>
+    `<div class="bar"><span style="width:70px">${k}</span>
+     <div class="t" style="width:${Math.max(2, v / max * 60)}%"></div><span>${v.toFixed(3)} ms</span></div>`).join("");
+
+  if (r.matrix) {
+    $("matrixWrap").classList.remove("hidden");
+    $("matrix").innerHTML = "<tr><th></th>" + r.stops.map(s => `<th>${s}</th>`).join("") + "</tr>" +
+      r.matrix.map((row, i) => `<tr><th style="text-align:left">${r.stops[i]}</th>` +
+        row.map(v => `<td>${v === null ? "∞" : v}</td>`).join("") + "</tr>").join("");
+  } else $("matrixWrap").classList.add("hidden");
+}
+
+// Nodes have no coordinates, so lay them out on a circle (depot in the middle for readability).
+function drawMap(r) {
+  const svg = $("map"); svg.innerHTML = "";
+  const W = 700, H = 520, cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 30;
+  const pos = [];
+  const others = [...Array(r.nodes).keys()].filter(i => i !== r.depot);
+  others.forEach((n, i) => {
+    const a = 2 * Math.PI * i / others.length - Math.PI / 2;
+    pos[n] = [cx + R * Math.cos(a), cy + R * Math.sin(a)];
+  });
+  pos[r.depot] = [cx, cy];
+
+  const el = (tag, attrs, parent = svg) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    parent.appendChild(e); return e;
+  };
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const small = r.nodes <= 40;
+
+  r.edges.forEach(([u, v, w]) => {
+    el("line", { x1: pos[u][0], y1: pos[u][1], x2: pos[v][0], y2: pos[v][1],
+                 stroke: css("--line"), "stroke-width": 1, opacity: small ? 1 : .5 });
+    if (small) {
+      const t = el("text", { x: (pos[u][0] + pos[v][0]) / 2, y: (pos[u][1] + pos[v][1]) / 2,
+        "font-size": 9, fill: css("--muted"), "text-anchor": "middle" });
+      t.textContent = w;
+    }
+  });
+
+  const used = new Set();
+  for (let i = 0; i + 1 < r.full_route.length; i++) {
+    const a = r.full_route[i], b = r.full_route[i + 1];
+    if (a === b) continue;
+    used.add(a); used.add(b);
+    el("line", { x1: pos[a][0], y1: pos[a][1], x2: pos[b][0], y2: pos[b][1],
+                 stroke: css("--route"), "stroke-width": 3, "stroke-linecap": "round", opacity: .85 });
+  }
+
+  const stops = new Set(r.stops);
+  for (let n = 0; n < r.nodes; n++) {
+    const isDepot = n === r.depot, isStop = stops.has(n);
+    const fill = isDepot ? css("--accent") : isStop ? css("--good") : css("--muted");
+    const rad = isDepot ? 13 : isStop ? 10 : (small ? 7 : 4);
+    el("circle", { cx: pos[n][0], cy: pos[n][1], r: rad, fill, stroke: css("--card"), "stroke-width": 2 });
+    if (small || isStop) {
+      const t = el("text", { x: pos[n][0], y: pos[n][1] + 3.5, "font-size": isDepot || isStop ? 10 : 8,
+        "text-anchor": "middle", fill: "#fff", "font-weight": 700 });
+      t.textContent = n;
+    }
+  }
+}
+init();
+</script>
+</body>
+</html>
